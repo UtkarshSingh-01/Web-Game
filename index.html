@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Catcher Extreme - Mobile</title>
+    <style>
+        :root {
+            --neon-blue: #38bdf8;
+            --neon-purple: #a855f7;
+            --neon-red: #ef4444;
+            --neon-green: #22c55e;
+            --bg-dark: #020617;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background-color: var(--bg-dark);
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            overflow: hidden;
+            color: white;
+            /* Prevent long-press menus on mobile */
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+            touch-action: none;
+        }
+
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 60px rgba(56, 189, 248, 0.15);
+            width: 100%;
+            max-width: 450px; /* Limits size on desktop */
+            height: 100%;
+            max-height: 800px;
+            overflow: hidden;
+        }
+
+        /* Scanline Overlay */
+        #game-container::after {
+            content: " ";
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%);
+            background-size: 100% 3px;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        canvas {
+            background: radial-gradient(circle at center, #111827 0%, #020617 100%);
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .overlay-screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            background: rgba(2, 6, 23, 0.95);
+            z-index: 100;
+            text-align: center;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%;
+            padding: 15px; box-sizing: border-box;
+            pointer-events: none;
+            z-index: 60;
+        }
+
+        .top-row { display: flex; justify-content: space-between; }
+        .stat-box {
+            background: rgba(15, 23, 42, 0.8);
+            padding: 8px 12px; border-radius: 8px;
+            border: 1px solid #334155; backdrop-filter: blur(8px);
+        }
+
+        .lives { color: var(--neon-red); font-size: 18px; letter-spacing: 2px; }
+        .score { font-size: 20px; font-weight: 800; }
+        
+        #powerup-bars { position: absolute; bottom: 20px; left: 15px; width: 120px; }
+        .bar-container {
+            height: 8px; background: rgba(255,255,255,0.05);
+            margin-top: 8px; border-radius: 10px;
+            overflow: hidden; display: none;
+        }
+        .bar { height: 100%; width: 100%; }
+
+        h1 { margin: 0; font-size: 32px; background: linear-gradient(to right, #38bdf8, #a855f7); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .guide-text { color: #94a3b8; font-size: 14px; margin: 15px 0; }
+        
+        button {
+            padding: 16px 40px; background: var(--neon-blue); border: none;
+            color: #0f172a; border-radius: 12px; cursor: pointer;
+            font-weight: 900; font-size: 18px;
+        }
+
+        .item-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 15px; }
+        .legend-item { font-size: 11px; display: flex; align-items: center; gap: 4px; }
+        .dot { width: 8px; height: 8px; border-radius: 50%; }
+
+        .shake { animation: shake 0.4s both; }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            40%, 60% { transform: translate3d(2px, 0, 0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="start-screen" class="overlay-screen">
+            <h1>NEON CATCHER</h1>
+            <p class="guide-text">
+                Tap <b>LEFT</b> or <b>RIGHT</b> side to move.<br>
+                Catch Cores, Avoid Viruses.
+            </p>
+            <div class="item-legend">
+                <div class="legend-item"><div class="dot" style="background:var(--neon-green)"></div> Points</div>
+                <div class="legend-item"><div class="dot" style="background:var(--neon-blue)"></div> Shield</div>
+                <div class="legend-item"><div class="dot" style="background:var(--neon-purple)"></div> X2 Multiplier</div>
+            </div>
+            <br>
+            <button onclick="startGame()">START GAME</button>
+        </div>
+
+        <div id="game-over" class="overlay-screen" style="display:none">
+            <h1>CRASHED</h1>
+            <p style="font-size:18px; color:#94a3b8">Score: <span id="finalScore" style="color:white">0</span></p>
+            <button onclick="resetGame()">RETRY</button>
+        </div>
+
+        <div id="ui-layer">
+            <div class="top-row">
+                <div>
+                    <div class="stat-box score">Pts: <span id="scoreVal">0</span></div>
+                    <div style="font-size:10px; color:#64748b; margin-top:4px">HI: <span id="highScoreVal">0</span></div>
+                </div>
+                <div class="stat-box">
+                    <div class="lives" id="livesDisplay">❤️❤️❤️</div>
+                </div>
+            </div>
+
+            <div id="powerup-bars">
+                <div id="shieldBarContainer" class="bar-container">
+                    <div id="shieldBar" class="bar" style="background: var(--neon-blue)"></div>
+                </div>
+                <div id="multiplierBarContainer" class="bar-container">
+                    <div id="multiplierBar" class="bar" style="background: var(--neon-purple)"></div>
+                </div>
+            </div>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Logical resolution
+        canvas.width = 450;
+        canvas.height = 750;
+
+        let score = 0, level = 1, lives = 3, gameActive = false;
+        let items = [], particles = [], floatTexts = [], keys = {};
+        let spawnTimeout;
+
+        const powerups = {
+            shield: { active: false, duration: 6000, timer: 0, color: '#38bdf8' },
+            multiplier: { active: false, duration: 10000, timer: 0, color: '#a855f7' }
+        };
+
+        let highScore = localStorage.getItem('neonHighScoreExtreme') || 0;
+        document.getElementById('highScoreVal').innerText = highScore;
+
+        let player = { x: 192, y: 650, w: 70, h: 16, speed: 12, baseColor: '#38bdf8' };
+
+        // --- CONTROLS ---
+        window.addEventListener('keydown', e => keys[e.code] = true);
+        window.addEventListener('keyup', e => keys[e.code] = false);
+
+        // Touch Listeners
+        window.addEventListener('touchstart', (e) => {
+            if(!gameActive) return;
+            const touchX = e.touches[0].clientX;
+            const screenWidth = window.innerWidth;
+            if (touchX < screenWidth / 2) keys['ArrowLeft'] = true;
+            else keys['ArrowRight'] = true;
+        }, {passive: false});
+
+        window.addEventListener('touchend', () => {
+            keys['ArrowLeft'] = false;
+            keys['ArrowRight'] = false;
+        });
+
+        // --- GAME FUNCTIONS ---
+        function createFloatText(x, y, text, color) {
+            floatTexts.push({ x, y, text, color, alpha: 1, ySpeed: -1.5 });
+        }
+
+        function createParticles(x, y, color) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x, y, vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10,
+                    radius: Math.random() * 3, alpha: 1, color: color
+                });
+            }
+        }
+
+        function spawnItem() {
+            clearTimeout(spawnTimeout);
+            if (!gameActive) return;
+
+            const rand = Math.random();
+            let type = 'point', color = '#22c55e', radius = 12;
+            const bombChance = Math.min(0.4, 0.15 + (level * 0.02));
+
+            if (rand < bombChance) {
+                type = 'bomb'; color = '#ef4444'; radius = 16;
+            } else if (rand > 0.97) {
+                type = 'shield'; color = powerups.shield.color;
+            } else if (rand > 0.93) {
+                type = 'multiplier'; color = powerups.multiplier.color;
+            }
+
+            items.push({
+                x: Math.random() * (canvas.width - 40) + 20, y: -30, 
+                radius, type, color, speed: (4 + Math.random() * 2) + (level * 0.4)
+            });
+
+            spawnTimeout = setTimeout(spawnItem, Math.max(250, 1100 - (level * 80)));
+        }
+
+        function startGame() {
+            document.getElementById('start-screen').style.display = 'none';
+            resetGame();
+        }
+
+        function resetGame() {
+            score = 0; level = 1; lives = 3; items = []; particles = []; floatTexts = [];
+            gameActive = true;
+            Object.keys(powerups).forEach(key => {
+                powerups[key].active = false;
+                document.getElementById(key + 'BarContainer').style.display = 'none';
+            });
+            document.getElementById('livesDisplay').innerText = '❤️❤️❤️';
+            document.getElementById('scoreVal').innerText = '0';
+            document.getElementById('game-over').style.display = 'none';
+            spawnItem();
+            update();
+        }
+
+        function update() {
+            if (!gameActive) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const now = Date.now();
+
+            // 1. Powerups
+            Object.keys(powerups).forEach(type => {
+                const p = powerups[type];
+                if (p.active) {
+                    const rem = p.timer - now;
+                    if (rem <= 0) {
+                        p.active = false;
+                        document.getElementById(type + 'BarContainer').style.display = 'none';
+                    } else {
+                        document.getElementById(type + 'Bar').style.width = (rem/p.duration*100)+'%';
+                    }
+                }
+            });
+
+            // 2. Movement
+            if (keys['ArrowLeft'] && player.x > 0) player.x -= player.speed;
+            if (keys['ArrowRight'] && player.x < canvas.width - player.w) player.x += player.speed;
+
+            // 3. Draw Player
+            ctx.save();
+            let col = powerups.multiplier.active ? powerups.multiplier.color : player.baseColor;
+            if (powerups.shield.active) {
+                ctx.strokeStyle = powerups.shield.color; ctx.lineWidth = 4;
+                ctx.strokeRect(player.x-5, player.y-5, player.w+10, player.h+10);
+            }
+            ctx.fillStyle = col; ctx.fillRect(player.x, player.y, player.w, player.h);
+            ctx.restore();
+
+            // 4. Floating Text
+            for (let i = floatTexts.length - 1; i >= 0; i--) {
+                let ft = floatTexts[i];
+                ft.y += ft.ySpeed; ft.alpha -= 0.02;
+                if (ft.alpha <= 0) floatTexts.splice(i, 1);
+                else {
+                    ctx.globalAlpha = ft.alpha; ctx.fillStyle = ft.color;
+                    ctx.font = "bold 20px sans-serif";
+                    ctx.fillText(ft.text, ft.x, ft.y);
+                }
+            }
+            ctx.globalAlpha = 1;
+
+            // 5. Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx; p.y += p.vy; p.alpha -= 0.03;
+                if (p.alpha <= 0) particles.splice(i, 1);
+                else {
+                    ctx.save(); ctx.globalAlpha = p.alpha; ctx.fillStyle = p.color;
+                    ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2); ctx.fill();
+                    ctx.restore();
+                }
+            }
+
+            // 6. Items
+            for (let i = items.length - 1; i >= 0; i--) {
+                let it = items[i];
+                it.y += it.speed;
+
+                ctx.beginPath(); ctx.fillStyle = it.color;
+                ctx.arc(it.x, it.y, it.radius, 0, Math.PI * 2); ctx.fill();
+
+                if (it.y + it.radius > player.y && it.y - it.radius < player.y + player.h &&
+                    it.x + it.radius > player.x && it.x - it.radius < player.x + player.w) {
+                    
+                    createParticles(it.x, it.y, it.color);
+                    
+                    if (it.type === 'bomb') {
+                        if (!powerups.shield.active) {
+                            lives--;
+                            document.getElementById('livesDisplay').innerText = '❤️'.repeat(lives);
+                            document.getElementById('game-container').classList.add('shake');
+                            setTimeout(() => document.getElementById('game-container').classList.remove('shake'), 300);
+                            if (lives <= 0) { endGame(); return; }
+                        } else {
+                            createFloatText(it.x, it.y, "GUARDED", powerups.shield.color);
+                        }
+                    } else if (it.type === 'point') {
+                        let pts = powerups.multiplier.active ? 20 : 10;
+                        score += pts;
+                        document.getElementById('scoreVal').innerText = score;
+                        level = Math.floor(score / 350) + 1;
+                        createFloatText(it.x, it.y, `+${pts}`, it.color);
+                    } else {
+                        powerups[it.type].active = true;
+                        powerups[it.type].timer = Date.now() + powerups[it.type].duration;
+                        document.getElementById(it.type + 'BarContainer').style.display = 'block';
+                        createFloatText(it.x, it.y, "POWER UP", it.color);
+                    }
+                    items.splice(i, 1);
+                    continue;
+                }
+                if (it.y > canvas.height + 30) items.splice(i, 1);
+            }
+
+            requestAnimationFrame(update);
+        }
+
+        function endGame() {
+            gameActive = false;
+            clearTimeout(spawnTimeout);
+            document.getElementById('finalScore').innerText = score;
+            if (score > highScore) {
+                localStorage.setItem('neonHighScoreExtreme', score);
+                document.getElementById('highScoreVal').innerText = score;
+            }
+            document.getElementById('game-over').style.display = 'flex';
+        }
+    </script>
+</body>
+</html>
